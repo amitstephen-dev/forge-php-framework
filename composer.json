@@ -1,0 +1,26 @@
+{
+  "name": "forge/php-framework",
+  "description": "Security-first, performance-conscious modular PHP framework with web and API support",
+  "version": "0.10.0",
+  "type": "project",
+  "require": {
+    "php": "^8.3",
+    "ext-pdo": "*",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "ext-fileinfo": "*",
+    "ext-pdo_mysql": "*"
+  },
+  "autoload": {
+    "psr-4": {
+      "Forge\\": "framework/",
+      "App\\": "app/"
+    },
+    "files": [
+      "framework/helpers.php"
+    ]
+  },
+  "scripts": {
+    "test": "php tests/run.php"
+  }
+}

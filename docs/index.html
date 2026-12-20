@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Forge PHP Framework 0.10.0 documentation: installation, architecture, authentication, security, performance, operations and known limitations.">
+  <title>Forge PHP Framework 0.10.0 — Documentation</title>
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="eyebrow">FORGE PHP FRAMEWORK · VERSION 0.10.0</p>
+    <h1>Security first.<br><span>Performance by design.</span></h1>
+    <p class="lead">A practical guide to installing, understanding, testing and operating Forge. This guide distinguishes implemented primitives from behavior that still requires integration and deployment verification.</p>
+    <div class="hero-links"><a class="button" href="#quick-start">Quick start</a><a class="button secondary" href="#production">Production readiness</a></div>
+    <p class="notice"><strong>Release status:</strong> Forge 0.10.0 includes production configuration guardrails, but it is not certified or independently security-audited. Do not treat passing portable tests as proof of production readiness. Complete the deployment gates in <code>PRODUCTION_READINESS.md</code>.</p>
+  </div>
+</header>
+<div class="layout wrap">
+  <nav class="toc" aria-label="Documentation navigation">
+    <strong>On this page</strong>
+    <a href="#quick-start">Quick start</a><a href="#configuration">Configuration & URLs</a>
+    <a href="#structure">Project structure</a><a href="#routing">Routing & middleware</a>
+    <a href="#requests">Requests & responses</a><a href="#database">Database</a>
+    <a href="#security">Security toolkit</a><a href="#authentication">Authentication & identity</a>
+    <a href="#api">API development</a><a href="#frontend">Frontend & assets</a>
+    <a href="#uploads">File uploads</a><a href="#operations">CLI, cache & operations</a>
+    <a href="#testing">Testing & performance</a><a href="#migration">Migration guide</a>
+    <a href="#production">Production checklist</a><a href="#inventory">Feature inventory</a>
+  </nav>
+  <main>
+    <section id="quick-start">
+      <h2>1. Quick start</h2>
+      <p>Requirements: PHP 8.3 or newer, MySQL/MariaDB with PDO MySQL, and the PHP extensions required by the application (including JSON, OpenSSL and Fileinfo). Redis is optional for the Redis cache and shared rate limiter.</p>
+      <ol>
+        <li>Extract the project, for example to <code>E:\laragon\www\forge-php-framework</code>.</li>
+        <li>Copy <code>.env.example</code> to <code>.env</code>.</li>
+        <li>Create a dedicated local database and configure its credentials.</li>
+        <li>Set <code>APP_URL</code> to the exact local URL, including a subfolder if used.</li>
+        <li>Generate a unique application key with <code>php bin/keygen.php</code> and set <code>APP_KEY</code>.</li>
+        <li>Run the supplied migrations in order using the documented migration workflow.</li>
+        <li>Run <code>php tests/run.php</code> and open the configured URL.</li>
+      </ol>
+      <pre><code>APP_ENV=local
+APP_URL=http://localhost/forge-php-framework
+APP_DEBUG=true
+COOKIE_SECURE=false
+
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=forge_demo
+DB_USERNAME=forge_local
+DB_PASSWORD=change-this-local-password</code></pre>
+      <p>These are local-development values only. Do not copy local settings into production. Keep <code>.env</code> out of version control and never publish real credentials.</p>
+    </section>
+
+    <section id="configuration">
+      <h2>2. Configuration and URL generation</h2>
+      <p><code>APP_URL</code> is Forge's intended single source of truth for URL generation and the application base path.</p>
+      <table><thead><tr><th>Install style</th><th>APP_URL example</th><th>Base path</th></tr></thead><tbody>
+        <tr><td>Virtual host</td><td><code>https://forge.test</code></td><td>Root</td></tr>
+        <tr><td>Laragon subfolder</td><td><code>http://localhost/forge-php-framework</code></td><td><code>/forge-php-framework</code></td></tr>
+        <tr><td>Production subfolder</td><td><code>https://example.com/portal</code></td><td><code>/portal</code></td></tr>
+      </tbody></table>
+      <pre><code>$accountUrl = url('/account');
+$stylesheet = asset('app.css');
+$basePath = app_base_path();</code></pre>
+      <p><code>APP_URL</code> does not change the web-server document root or protect private files by itself. Prefer configuring Apache/Nginx to serve only the project's <code>public/</code> directory. If using the root shim/subfolder configuration, verify access restrictions on the actual server.</p>
+      <p>Production guardrails validate important settings at application startup. See <code>docs/RELEASE_0.10.0.md</code> and <code>docs/PRODUCTION_READINESS.md</code> for the exact required configuration and remaining external controls.</p>
+    </section>
+
+    <section id="structure">
+      <h2>3. Project structure</h2>
+      <pre><code>app/Controllers/       Application controllers
+config/                Application configuration
+database/migrations/   Supplied SQL migrations
+docs/                  Guides, release notes and readiness gates
+framework/Core/        Application, container, request, response, router
+framework/Database/    PDO access, query builder and tenant repository
+framework/Security/    Authentication, JWT, CSRF, MFA, sessions, validation
+framework/Cache/       File and Redis cache adapters
+framework/Mail/        Mail transport contract and native adapter
+public/                Public entry point and served assets
+resources/             Source CSS and JavaScript
+routes/                Route definitions
+storage/               Private uploads, cache and logs
+tests/                 Portable and optional integration tests
+bin/                   CLI utilities</code></pre>
+      <p>Keep application-specific business rules in application services/controllers rather than modifying framework internals unnecessarily. Treat storage as private and ensure it cannot be served directly by the web server.</p>
+    </section>
+
+    <section id="routing">
+      <h2>4. Routing and middleware</h2>
+      <p>The router supports GET, POST, PUT, PATCH, DELETE and OPTIONS registration, with HEAD handled through the GET route behavior. Route patterns are compiled at registration and literal route characters are escaped. This is not a substitute for validating route parameters or authorizing the requested resource.</p>
+      <pre><code>$router->get('/items/{id}', [ItemController::class, 'show']);
+$router->patch('/items/{id}', [ItemController::class, 'update']);
+$router->delete('/items/{id}', [ItemController::class, 'destroy']);</code></pre>
+      <p>Middleware order matters. Authenticate before applying user-specific authorization or accessing user-scoped data. Fail closed when identity, tenant context or policy evaluation is unavailable. Review each route's middleware list; the framework cannot infer the correct business authorization policy.</p>
+      <p>Route groups and a comprehensive declarative route-constraint system are not currently provided as a complete routing feature.</p>
+    </section>
+
+    <section id="requests">
+      <h2>5. Requests and responses</h2>
+      <p>Use the request abstraction for input and headers and return explicit response objects/status codes. Malformed JSON request bodies are rejected with HTTP 400 rather than silently treated as empty input.</p>
+      <pre><code>return Response::json(['data' =&gt; $result], 200);
+return Response::json(['error' =&gt; 'invalid_request'], 400);
+return Response::html('&lt;p&gt;Saved&lt;/p&gt;', 200);</code></pre>
+      <p>Validate all untrusted input. Escape output for its specific context. Never concatenate request values into SQL, HTML, JavaScript, CSS, shell commands or filesystem paths.</p>
+    </section>
+
+    <section id="database">
+      <h2>6. Database access</h2>
+      <p>The database layer uses PDO and prepared statements for bound values. Table and column identifiers must be developer-controlled and allowlisted.</p>
+      <pre><code>$db = app(Forge\Database\Database::class);
+$user = $db->one('SELECT id, email FROM users WHERE email = ?', [$email]);
+
+$items = $db->table('items')
+    ->where('status', '=', 'published')
+    ->orderBy('created_at', 'DESC')
+    ->limit(20)
+    ->get();
+
+$db->transaction(function ($db) use ($order) {
+    $db->insert('orders', $order);
+});</code></pre>
+      <p>Nested transactions use depth-specific savepoints. Query count and cumulative execution time are tracked, and optional slow-query logging is available. Do not log credentials or bound parameter values. The update helper's raw WHERE fragment, where used, must be developer-authored; never construct it from request input.</p>
+      <p>Cursor/keyset pagination and explicit tenant repository helpers are available. Forge does not provide a full ORM, general model-relations system, schema builder or a complete version-tracked migration/rollback engine. Tenant repository helpers do not automatically scope every arbitrary query: developers must apply tenant isolation to every tenant-owned access path.</p>
+    </section>
+
+    <section id="security">
+      <h2>7. Security toolkit</h2>
+      <h3>Passwords and validation</h3>
+      <p>Use the password helper and PHP's password hashing facilities; validate inputs with explicit rules. Validation is not output encoding and does not replace authorization.</p>
+      <h3>JWT</h3>
+      <p>JWT support includes HS256 signing/verification, strict compact-token and claim validation, key IDs/key-ring support and revocation primitives. Use short-lived tokens, protect signing keys, define issuer/audience, and plan key rotation. JWT validity alone does not establish that a user account remains active or authorized.</p>
+      <h3>CSRF and cookies</h3>
+      <p>Cookie-authenticated unsafe requests require CSRF protection. SameSite is defense in depth. Authentication cookies should be HttpOnly, Secure on HTTPS, have a narrow path and appropriate SameSite policy. Never put tokens in URLs or browser localStorage.</p>
+      <h3>Rate limiting</h3>
+      <p>Database-backed and Redis-backed fixed-window limiter implementations are present. Multi-node correctness, Redis outage behavior, atomicity under contention and operational capacity must be tested in the target environment. Do not assume a local file cache is a shared distributed store.</p>
+      <h3>Host and proxy trust</h3>
+      <p>Host allowlisting and trusted-proxy-aware client IP handling are available. Configure only exact proxy addresses you control. Incorrect proxy configuration can let clients spoof forwarded headers or can cause legitimate requests to be rejected.</p>
+      <h3>Uploads</h3>
+      <p>Upload checks cover upload status, size and MIME allowlisting and use randomized stored names. Keep files private. Malware scanning, robust image re-encoding, archive-bomb defense, quotas and safe authorized download handling require application/infrastructure integration.</p>
+      <h3>Logging</h3>
+      <p>Do not log passwords, access/refresh tokens, session secrets, MFA codes, recovery codes or unnecessary personal data. Restrict log access and retention. The production exception path avoids exposing detailed exception traces to clients; configure a secured monitoring integration if detailed diagnostics are required.</p>
+    </section>
+
+    <section id="authentication">
+      <h2>8. Authentication and identity workflows</h2>
+      <p>The package includes database-backed authentication primitives and bundled login, refresh, logout and current-identity endpoints. It also includes password recovery/reset primitives, email verification, TOTP MFA, one-time recovery-code support, session/device management, JWT revocation and refresh-token family rotation/reuse-revocation behavior.</p>
+      <p>These components do not automatically make every application route secure. Applications still need a correctly provisioned user store, account-status policy, enrollment and recovery UX, secure mail configuration, role/permission policy, CSRF coverage, route-level authorization and tenant checks. Verify that all auth endpoints are enabled and configured as intended in your deployed route set.</p>
+      <p>Browser clients should use the HttpOnly cookie flow with CSRF protection. Bearer-token clients should protect tokens as credentials and use TLS. Do not enable token-returning browser responses. Review cookie domain/path/SameSite settings and test them in supported browsers.</p>
+      <div class="warning"><strong>Important:</strong> The presence of an authentication controller or security class does not prove a complete identity lifecycle. Test login, MFA, reset, email verification, refresh rotation, replay detection, logout and session revocation against a real database and concurrent requests before production use.</div>
+    </section>
+
+    <section id="api">
+      <h2>9. API development</h2>
+      <p>Use the JSON response helper and explicit HTTP status codes. Keep error responses consistent within your application and apply authentication, authorization, validation, pagination limits and rate limits to each endpoint.</p>
+      <pre><code>$router->get('/api/v1/items', function (Request $request) {
+    return Response::json(['data' =&gt; [], 'meta' =&gt; ['count' =&gt; 0]]);
+});</code></pre>
+      <p>OpenAPI generation, a complete OAuth/API-key provider and a formal API compatibility/version lifecycle are not included as finished framework subsystems.</p>
+    </section>
+
+    <section id="frontend">
+      <h2>10. Frontend and assets</h2>
+      <p>Forge includes responsive demo CSS/JavaScript under <code>resources/</code> and served copies under <code>public/assets/</code>. Use <code>url()</code> and <code>asset()</code> to respect the configured base path. This is a demonstration frontend, not a comprehensive UI framework.</p>
+      <p>A reusable component library, advanced form system, data grid, modal/drawer suite, upload UI, image cropper and theme manager are not included as complete components.</p>
+    </section>
+
+    <section id="uploads">
+      <h2>11. File uploads</h2>
+      <p>Use the upload guard with a strict MIME allowlist and explicit size limits. Store uploads outside the public web root under random names. Before accepting untrusted files in production, add malware scanning where appropriate, image decode/re-encode, archive extraction safeguards, per-user quotas, ownership checks and controlled download routes.</p>
+    </section>
+
+    <section id="operations">
+      <h2>12. CLI, cache and operations</h2>
+      <pre><code>php bin/keygen.php
+php bin/migrate.php
+php bin/check-deployment.php
+php bin/cache-config.php
+php bin/benchmark-router.php 100000</code></pre>
+      <p>Forge includes file and Redis cache adapters, a Redis rate-limiter implementation, a configuration-cache command, deployment configuration checks and a router CLI microbenchmark. Verify cache invalidation and Redis outage behavior before enabling shared caching or distributed limiting in production.</p>
+      <p>The supplied SQL runner is not a full migration-history system with automatic rollback/status. Back up first, test migrations on a database copy, and maintain a separately tested recovery procedure for destructive changes.</p>
+    </section>
+
+    <section id="testing">
+      <h2>13. Testing and performance</h2>
+      <h3>Portable tests</h3>
+      <pre><code>php tests/run.php
+php bin/check-deployment.php</code></pre>
+      <h3>Database integration tests</h3>
+      <p>Configure a dedicated disposable test database using the environment variables documented in <code>tests/mysql-integration.php</code>, then run:</p>
+      <pre><code>php tests/mysql-integration.php</code></pre>
+      <p>Never point destructive integration tests at production data. The integration suite may skip when its DSN or required PDO driver is unavailable; a skip is not a pass.</p>
+      <h3>Performance measurement</h3>
+      <p><code>php bin/benchmark-router.php</code> measures local CLI route dispatch only. It does not represent full HTTP throughput, database performance, concurrent users or production latency. For a real baseline, test the same PHP/web-server/database versions and hardware, warm the app, run realistic concurrent workloads, and record p50/p95/p99 latency, throughput, error rate, memory and database utilization. Profile SQL and query plans before optimizing application code.</p>
+    </section>
+
+    <section id="migration">
+      <h2>14. Migrating an existing application</h2>
+      <ol>
+        <li>Inventory routes, jobs, integrations, tables, indexes and file storage.</li>
+        <li>Back up database and uploads, then verify restoration.</li>
+        <li>Move one bounded workflow at a time; preserve methods, status codes and business rules.</li>
+        <li>Replace interpolated SQL with bound parameters and allowlisted identifiers.</li>
+        <li>Map identity carefully; revoke old sessions/tokens and require password reset if hashes cannot be safely verified.</li>
+        <li>Move files to private storage and preserve ownership metadata.</li>
+        <li>Test in staging with realistic data and compare results before cutover.</li>
+        <li>Keep a tested rollback/restore plan and monitor errors, latency and database load.</li>
+      </ol>
+    </section>
+
+    <section id="production">
+      <h2>15. Production deployment checklist</h2>
+      <ul class="checklist">
+        <li>Set <code>APP_ENV=production</code> and <code>APP_DEBUG=false</code>.</li>
+        <li>Use HTTPS, <code>COOKIE_SECURE=true</code> and an exact host allowlist.</li>
+        <li>Use a unique strong <code>APP_KEY</code>, explicit JWT issuer/audience and a dedicated least-privilege DB account.</li>
+        <li>Set the web-server document root to <code>public/</code>; verify private files and dotfiles cannot be fetched.</li>
+        <li>Configure TLS, trusted proxies, request/body/time/concurrency limits and filesystem permissions.</li>
+        <li>Test all authentication, MFA, recovery, email verification, CSRF and session lifecycle flows.</li>
+        <li>Test refresh-token rotation and replay with multiple processes.</li>
+        <li>Test every tenant-owned query and write for cross-tenant access.</li>
+        <li>Test Redis outage and multi-node behavior if Redis is enabled.</li>
+        <li>Test uploads, logging redaction, monitoring and alerting.</li>
+        <li>Encrypt backups and complete a restore drill.</li>
+        <li>Run dependency/static analysis, fuzzing, DAST and an independent security review.</li>
+        <li>Run realistic HTTP load tests and record p50/p95/p99, throughput, errors, memory and DB utilization.</li>
+      </ul>
+      <p>See <code>PRODUCTION_READINESS.md</code> for the release gates and evidence to record. A configuration checker cannot verify all web-server, database, network or business-authorization behavior.</p>
+    </section>
+
+    <section id="inventory">
+      <h2>16. Current feature inventory and limitations</h2>
+      <p>This inventory reflects the 0.10.0 package. “Included” means code is present; it does not imply every integration, deployment or adversarial test has passed.</p>
+      <table><thead><tr><th>Area</th><th>Included in 0.10.0</th><th>Incomplete / verification still required</th></tr></thead><tbody>
+        <tr><td>Core</td><td>Application/container, request/response, method-indexed router, GET/POST/PUT/PATCH/DELETE/OPTIONS, HEAD handling, route-pattern compilation, helpers, base-path URL handling, production configuration guard</td><td>Route groups and a comprehensive constraint DSL; full exception/observability pipeline; web-server behavior must be verified per deployment</td></tr>
+        <tr><td>Database</td><td>PDO prepared-query wrapper, basic query builder, transactions with nested savepoints, pagination including keyset/cursor support, query count/time profiling, slow-query logging, tenant repository helpers</td><td>Full ORM and relations; schema builder; migration history/status/rollback; tenant isolation is not automatic for arbitrary queries; MySQL/MariaDB concurrency and version matrix need live testing</td></tr>
+        <tr><td>Authentication</td><td>Login/refresh/logout/me endpoints, password helper, refresh-token family rotation/reuse-revocation primitives, server-side sessions, JWT revocation, MFA TOTP and recovery codes, password reset and email-verification primitives, mail transport interface</td><td>Application-specific user/account policy and route integration; complete enrollment/recovery UX and delivery operations; multi-process replay/race tests; browser and API client integration tests</td></tr>
+        <tr><td>Security</td><td>JWT HS256 validation and key ring, CSRF middleware, validation, login/API rate-limit middleware, DB and Redis limiter implementations, host allowlist, trusted-proxy handling, upload guard, production configuration checks</td><td>Independent security audit; complete CORS/SSRF/download protections; malware scanning and image re-encoding integration; Redis outage/atomicity tests; comprehensive adversarial coverage</td></tr>
+        <tr><td>API</td><td>JSON response helper, demo/API routes, authentication endpoints</td><td>OpenAPI generation, full OAuth/API-key provider, formal error contract and compatibility/version lifecycle</td></tr>
+        <tr><td>Frontend</td><td>Responsive demo CSS/JS and base-path-aware asset helpers</td><td>Reusable UI component library, form system, table/grid, modal/drawer, uploader UI, image cropper and theme manager</td></tr>
+        <tr><td>Operations</td><td>Key generation, SQL runner, config cache command, deployment checker, file/Redis cache adapters, tests, release docs and router microbenchmark</td><td>Migration rollback/status engine, full structured logging/metrics/tracing, deployment automation, CI matrix, backup automation and verified restore workflow</td></tr>
+        <tr><td>Performance</td><td>Route dispatch optimization, environment load-once behavior, query profiling, slow-query logging, cache adapters and CLI microbenchmark</td><td>Production HTTP/load benchmarks, p95/p99 evidence, concurrency/resource tests, cache invalidation verification and controlled comparison against other frameworks</td></tr>
+      </tbody></table>
+      <p><strong>Verification status:</strong> Portable unit tests and PHP syntax checks cover only the paths they execute. MySQL, Redis, multi-process concurrency, browser cookie/CSRF, Apache/Laragon, upload adversarial, backup restore, vulnerability scanning, penetration testing and realistic HTTP load tests must be run in the target environment. See <code>PRODUCTION_READINESS.md</code>.</p>
+    </section>
+    <footer><p>Forge PHP Framework 0.10.0 · Security-first development foundation · Feature presence is not a production security certification.</p></footer>
+  </main>
+</div>
+</body>
+</html>

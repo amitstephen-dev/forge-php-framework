@@ -1,0 +1,19 @@
+Options -Indexes
+RewriteEngine On
+
+# Never expose source, configuration, dependency, migration, or operational directories.
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(app|framework|config|database|storage|tests|docs|bin|vendor)(/|$) - [F,L,NC]
+RewriteRule ^(autoload\.php|composer\.(json|lock)|README\.md|VERSION)$ - [F,L,NC]
+
+# Serve only the public asset directory through a controlled URL.
+RewriteRule ^assets/(.*)$ public/assets/$1 [END]
+
+# Do not allow direct browsing of the public implementation directory.
+RewriteRule ^public(/|$) - [F,L,NC]
+
+# Existing safe root files may be served; all other requests use the root shim.
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+RewriteRule ^ index.php [QSA,L]
