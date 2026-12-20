@@ -98,7 +98,11 @@ Bug reports, reproducible security findings, documentation improvements and focu
 
 ## License
 
-No licence has been assigned yet. Until a licence file is added, do not assume permission to redistribute, modify or use this code beyond rights granted by applicable law. A repository owner should choose and add a licence before inviting external contributions.
+Forge PHP Framework is open-source software licensed under the MIT License.
+
+Copyright (c) 2026 Amit Stephen.
+
+See the [LICENSE](LICENSE) file for details.
 
 ---
 
